@@ -24,10 +24,10 @@ export default async function AuthHeader() {
         {/* Nav */}
         <nav className="flex items-center gap-5 font-mono text-xs">
           <Link
-            href="/intro"
+            href="/matrix"
             className="text-[#4a6a58] hover:text-[#00ff88] transition-colors tracking-wider"
           >
-            // intro
+            // matrix
           </Link>
           <Link
             href="/pricing"

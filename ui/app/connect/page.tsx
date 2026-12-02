@@ -161,7 +161,7 @@ export default function ConnectPage() {
       setStep("error");
       return;
     }
-    window.location.href = "/";
+    window.location.href = "/matrix";
   }
 
   return (

@@ -125,7 +125,7 @@ function TierCard({ tier }: { tier: Tier }) {
       </ul>
 
       {tier.name === "Free" ? (
-        <PrimaryCta href="/">Open the matrix</PrimaryCta>
+        <PrimaryCta href="/matrix">Open the matrix</PrimaryCta>
       ) : (
         <WaitlistForm
           tier={tier.name === "Pro" ? "pro" : "enterprise"}
