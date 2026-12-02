@@ -1,3 +1,4 @@
+import { correctVastA100, isFreshVastRow, isPlausibleAzurePrice } from "@/lib/price-sanity";
 import { supabase } from "./supabase";
 import {
   GPU_ORDER,
@@ -248,6 +249,7 @@ async function fetchAzure(): Promise<Map<string, CellEntry>> {
   const map = new Map<string, CellEntry>();
 
   for (const row of (priceRows ?? []) as AzureAggRow[]) {
+    if (!isPlausibleAzurePrice(row.gpu_label, Number(row.retail_price))) continue;
     const ev =
       rgMap.get(azureEvictionKey(row.arm_sku_name, row.region)) ??
       telMap.get(row.region.toLowerCase()) ??
@@ -366,17 +368,21 @@ async function fetchRunpod(): Promise<Map<string, CellEntry>> {
 async function fetchVast(): Promise<Map<string, CellEntry>> {
   const { data, error } = await supabase
     .from("vast_spot_prices")
-    .select("gpu_label, gpu_name, cloud_tier, display_name, spot_price_usd_per_gpu, reliability");
+    .select(
+      "gpu_label, gpu_name, cloud_tier, display_name, spot_price_usd_per_gpu, reliability, gpu_ram_mb, fetched_at"
+    );
 
   if (error) console.error("[vast] vast_spot_prices:", error.message);
 
   const map = new Map<string, CellEntry>();
 
   for (const row of data ?? []) {
-    const gpu =
+    if (!isFreshVastRow(row.fetched_at)) continue;
+    const label =
       (row.gpu_label as GpuLabel | null) ??
       vastGpu(row.gpu_name ?? row.display_name ?? "");
-    if (!gpu || row.spot_price_usd_per_gpu == null) continue;
+    if (!label || row.spot_price_usd_per_gpu == null) continue;
+    const gpu = correctVastA100(label, row.gpu_ram_mb);
 
     const tier = row.cloud_tier as "community" | "secure";
     if (tier !== "community" && tier !== "secure") continue;
