@@ -1,3 +1,4 @@
+import { correctVastA100, isFreshVastRow, isPlausibleAzurePrice } from "@/lib/price-sanity";
 import Anthropic from "@anthropic-ai/sdk";
 import { supabase } from "./supabase";
 import {
@@ -211,7 +212,7 @@ async function buildPricingContext(): Promise<{ context: string; timestamp: stri
         .select("gpu_type_id, cloud_tier, display_name, spot_price_usd_per_gpu, fetched_at"),
       supabase
         .from("vast_spot_prices")
-        .select("gpu_label, gpu_name, cloud_tier, display_name, spot_price_usd_per_gpu, reliability, fetched_at"),
+        .select("gpu_label, gpu_name, cloud_tier, display_name, spot_price_usd_per_gpu, reliability, gpu_ram_mb, fetched_at"),
       supabase
         .from("coreweave_spot_prices")
         .select("product_slug, region, model_name, gpu_label, spot_price_usd_per_gpu, spot_savings_pct, fetched_at"),
@@ -258,7 +259,7 @@ async function buildPricingContext(): Promise<{ context: string; timestamp: stri
   for (const row of azurePricesResult.data ?? []) {
     const sku = row.arm_sku_name ?? row.sku_name ?? "";
     const gpu = azureGpu(sku);
-    if (!gpu) continue;
+    if (!gpu || !isPlausibleAzurePrice(gpu, Number(row.retail_price))) continue;
     const evLabel = azureEvMap.get(azureEvictionKey(sku, row.region)) ?? null;
     const color = evLabel ? evictionColor(evLabel) : "gray";
     const riskTier = RISK_TIER[color];
@@ -317,10 +318,12 @@ async function buildPricingContext(): Promise<{ context: string; timestamp: stri
 
   // Vast.ai pages (community = unverified hosts, secure = verified)
   for (const row of vastPricesResult.data ?? []) {
-    const gpu: GpuLabel | null =
+    if (!isFreshVastRow(row.fetched_at)) continue;
+    const label: GpuLabel | null =
       (row.gpu_label as GpuLabel | null) ??
       vastGpu(row.gpu_name ?? row.display_name ?? "");
-    if (!gpu || row.spot_price_usd_per_gpu == null) continue;
+    if (!label || row.spot_price_usd_per_gpu == null) continue;
+    const gpu = correctVastA100(label, row.gpu_ram_mb);
     const tier = row.cloud_tier === "secure" ? "Secure (verified)" : "Community (unverified)";
     const reliability = row.reliability != null ? Number(row.reliability) : null;
     const relLabel = reliability != null ? vastReliabilityLabel(reliability) : "unknown";

@@ -35,7 +35,8 @@ _GPU_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bH100\b", re.I), "H100"),
     (re.compile(r"A100.*80\s*GB", re.I), "A100 80GB"),
     (re.compile(r"A100.*40\s*GB", re.I), "A100 40GB"),
-    (re.compile(r"\bA100\b", re.I), "A100 80GB"),
+    # Bare "A100 PCIE"/"A100 SXM4": resolved by VRAM in vast_gpu_label().
+    (re.compile(r"\bA100\b", re.I), "A100"),
     (re.compile(r"\bV100\b", re.I), "V100"),
     (re.compile(r"\bL40S\b", re.I), "L40S"),
     (re.compile(r"\bL40\b", re.I), "L40S"),
@@ -47,9 +48,13 @@ _GPU_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 Tier = Literal["community", "secure"]
 
 
-def vast_gpu_label(gpu_name: str) -> str | None:
+def vast_gpu_label(gpu_name: str, gpu_ram_mb: float | None = None) -> str | None:
     for pattern, label in _GPU_PATTERNS:
         if pattern.search(gpu_name):
+            if label == "A100":
+                if gpu_ram_mb is None:
+                    return None
+                return "A100 80GB" if gpu_ram_mb >= 60000 else "A100 40GB"
             return label
     return None
 
@@ -102,7 +107,7 @@ def fetch_spot_prices() -> list[dict]:
             gpu_name = offer.get("gpu_name")
             if not gpu_name:
                 continue
-            label = vast_gpu_label(gpu_name)
+            label = vast_gpu_label(gpu_name, offer.get("gpu_ram"))
             if not label or label not in GPU_LABELS:
                 continue
             price = _per_gpu_price(offer)
